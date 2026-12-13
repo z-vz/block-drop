@@ -49,7 +49,7 @@ export const LEVELS: LevelDef[] = [
   {
     id: 3, name: 'Hard', rows: ROWS, cols: COLS,
     prefillRows: 7, gapsMin: 2, gapsMax: 3,
-    tierOdds: [5, 30, 30, 20, 15],
+    tierOdds: [5, 35, 35, 15, 10],
     seed: 3003, goal: { type: 'clearPrefilled' },
   },
   {
