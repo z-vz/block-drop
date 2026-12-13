@@ -338,7 +338,7 @@ function showEndOverlay(): void {
 function showLevelSelect(): void {
   showOverlay(
     'Levels',
-    'Pick a level',
+    `Pick a level · build ${__BUILD__}`,
     LEVELS.map((lvl, i) => ({
       label: String(lvl.id),
       disabled: lvl.id > unlocked,
