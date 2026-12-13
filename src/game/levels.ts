@@ -1,4 +1,5 @@
 import { emptyGrid, type Grid, type Power } from './board';
+import type { EventKind } from './events';
 import { COLOR_COUNT, PIECES, pickDef, type TierOdds } from './pieces';
 import { createRng, randInt, shuffle, type Rng } from './rng';
 
@@ -23,6 +24,13 @@ export interface LevelDef {
   /** Stack blocks carrying a bomb (clears 3x3) or rocket (clears its column). */
   bombs: number;
   rockets: number;
+  /** Board events: how many are picked at random each play, and how often each fires (moves). */
+  events: { min: number; max: number; every: Record<EventKind, number> };
+  /** Special stack blocks. Each type is switched on at random (chance) each play. */
+  ice: { chance: number; count: number };
+  gold: { chance: number; count: number };
+  /** Gaps in each junk row pushed up by the rising floor. */
+  risingGaps: number;
   /** Odds for the shapes of holes carved into the stack, by tier. */
   holeOdds: TierOdds;
   /** Odds for the pieces you're dealt, by tier. */
@@ -37,6 +45,8 @@ export interface LevelDef {
 //  holeOdds  = shapes of the holes cut into the starting stack.
 //  tierOdds  = pieces you're dealt. Every set of 3 has at least one that fits.
 //  tinyHoles = single-block holes. bombs / rockets = hidden in the stack.
+//  events    = min–max random board events per play, and moves between each.
+//  ice/gold  = chance the level gets that block type this play, and how many.
 // ======================================================================
 const ROWS = 16;
 const COLS = 10;
@@ -47,6 +57,8 @@ export const LEVELS: LevelDef[] = [
     prefillRows: 4, emptyShare: 0.28, tinyHoles: 2, bombs: 1, rockets: 1,
     holeOdds: [0, 10, 50, 40, 0],
     tierOdds: [25, 35, 30, 10, 0],
+    events: { min: 1, max: 1, every: { rising: 9, wind: 6, quake: 7 } },
+    ice: { chance: 0.5, count: 3 }, gold: { chance: 0.6, count: 1 }, risingGaps: 3,
     seed: 1001, goal: { type: 'clearPrefilled' },
   },
   {
@@ -54,6 +66,8 @@ export const LEVELS: LevelDef[] = [
     prefillRows: 5, emptyShare: 0.26, tinyHoles: 3, bombs: 1, rockets: 1,
     holeOdds: [0, 10, 45, 45, 0],
     tierOdds: [15, 35, 30, 15, 5],
+    events: { min: 1, max: 2, every: { rising: 8, wind: 5, quake: 6 } },
+    ice: { chance: 0.6, count: 4 }, gold: { chance: 0.6, count: 1 }, risingGaps: 3,
     seed: 2002, goal: { type: 'clearPrefilled' },
   },
   {
@@ -61,6 +75,8 @@ export const LEVELS: LevelDef[] = [
     prefillRows: 6, emptyShare: 0.24, tinyHoles: 4, bombs: 1, rockets: 2,
     holeOdds: [0, 5, 40, 45, 10],
     tierOdds: [5, 35, 35, 15, 10],
+    events: { min: 2, max: 2, every: { rising: 7, wind: 5, quake: 6 } },
+    ice: { chance: 0.6, count: 6 }, gold: { chance: 0.6, count: 2 }, risingGaps: 2,
     seed: 3003, goal: { type: 'clearPrefilled' },
   },
   {
@@ -68,6 +84,8 @@ export const LEVELS: LevelDef[] = [
     prefillRows: 8, emptyShare: 0.22, tinyHoles: 5, bombs: 2, rockets: 2,
     holeOdds: [0, 5, 35, 45, 15],
     tierOdds: [0, 25, 25, 25, 25],
+    events: { min: 2, max: 3, every: { rising: 6, wind: 4, quake: 5 } },
+    ice: { chance: 0.7, count: 8 }, gold: { chance: 0.6, count: 2 }, risingGaps: 2,
     seed: 4004, goal: { type: 'clearPrefilled' },
   },
 ];

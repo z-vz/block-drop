@@ -1,4 +1,5 @@
 import { Game, type Effect } from './game/game';
+import { EVENT_LABEL, type EventKind } from './game/events';
 import { LEVELS, goalText } from './game/levels';
 import { pieceBounds } from './game/pieces';
 import { fitsAnywhere, type Grid, type Power } from './game/board';
@@ -46,12 +47,16 @@ let fxQueue: Effect[] = [];
 let fxStart = 0;
 const CLEAR_MS = 260;
 const BLAST_MS = 380;
-const fxDuration = (e: Effect) => (e.kind === 'rows' ? CLEAR_MS : BLAST_MS);
+const EVENT_MS: Record<string, number> = { rising: 380, wind: 340, quake: 520 };
+const fxDuration = (e: Effect) => EVENT_MS[e.kind] ?? (e.kind === 'rows' ? CLEAR_MS : BLAST_MS);
 const FLASH: Record<Effect['kind'], string> = {
   rows: '#ffffff',
   rocket: '#7fe3ff',
   bomb: '#ffb04a',
   ultra: '#ff5df2',
+  rising: '#ff7a3d',
+  wind: '#bfe8ff',
+  quake: '#c9a27a',
 };
 
 // ---------- layout ----------
@@ -120,31 +125,108 @@ function drawBlock(
   ctx.globalAlpha = 1;
 }
 
-function drawGrid(grid: Grid, fx?: { cells: Set<string>; color: string; t: number }): void {
+interface Motion {
+  /** Whole board moves by this much (rising floor slide, quake shake). */
+  dx?: number;
+  dy?: number;
+  /** One row slides sideways (wind). */
+  row?: number;
+  rowDx?: number;
+}
+
+function drawGrid(
+  grid: Grid,
+  fx?: { cells: Set<string>; color: string; t: number },
+  motion: Motion = {},
+): void {
   const { rows, cols } = game.level;
   ctx.fillStyle = '#100e19';
   roundRect(boardX - 4, boardY - 4, cols * cell + 8, rows * cell + 8, 10);
   ctx.fill();
 
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(boardX, boardY, cols * cell, rows * cell);
+  ctx.clip();
+  // empty slots stay fixed; only blocks move
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x = boardX + c * cell;
-      const y = boardY + r * cell;
+      const inset = Math.max(1, cell * 0.06);
+      ctx.fillStyle = '#2b2742';
+      roundRect(boardX + c * cell + inset, boardY + r * cell + inset, cell - inset * 2, cell - inset * 2, cell * 0.18);
+      ctx.fill();
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    const rowDx = motion.row === r ? motion.rowDx ?? 0 : 0;
+    for (let c = 0; c < cols; c++) {
+      let x = boardX + c * cell + (motion.dx ?? 0) + rowDx;
+      const y = boardY + r * cell + (motion.dy ?? 0);
+      // wind wraps blocks round the edge
+      if (rowDx > 0 && x >= boardX + cols * cell) x -= cols * cell;
+      if (rowDx < 0 && x < boardX - cell + 1) x += cols * cell;
       const b = grid[r][c];
-      if (!b) {
-        // each empty cell is a visible slot so gaps at the edges stand out
-        const inset = Math.max(1, cell * 0.06);
-        ctx.fillStyle = '#2b2742';
-        roundRect(x + inset, y + inset, cell - inset * 2, cell - inset * 2, cell * 0.18);
-        ctx.fill();
-        continue;
-      }
+      if (!b) continue;
       if (fx?.cells.has(`${r},${c}`)) {
         drawBlock(x, y, cell, fx.color, false, 1 - fx.t);
       } else {
-        drawBlock(x, y, cell, b.prefilled ? STONE[b.color] : COLORS[b.color], b.prefilled, 1, b.power);
+        const color = b.gold ? '#e6b422' : b.prefilled ? STONE[b.color] : COLORS[b.color];
+        drawBlock(x, y, cell, color, b.prefilled && !b.gold, 1, b.power);
+        if (b.gold) drawGoldMark(x, y, cell);
+        if (b.ice) drawIce(x, y, cell);
       }
     }
+  }
+  ctx.restore();
+}
+
+function drawIce(x: number, y: number, s: number): void {
+  const inset = Math.max(1, s * 0.06);
+  ctx.fillStyle = 'rgba(170, 225, 255, 0.55)';
+  roundRect(x + inset, y + inset, s - inset * 2, s - inset * 2, s * 0.18);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = Math.max(1, s * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.25, y + s * 0.7);
+  ctx.lineTo(x + s * 0.45, y + s * 0.3);
+  ctx.moveTo(x + s * 0.5, y + s * 0.75);
+  ctx.lineTo(x + s * 0.72, y + s * 0.35);
+  ctx.stroke();
+}
+
+function drawGoldMark(x: number, y: number, s: number): void {
+  // simple 5-point star
+  const cx = x + s / 2;
+  const cy = y + s * 0.55;
+  const R = s * 0.24;
+  ctx.fillStyle = '#fff4c2';
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 ? R * 0.45 : R;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad);
+  }
+  ctx.fill();
+}
+
+/** Tinted band with arrows on the row wind is about to blow. */
+function drawWindWarning(row: number, dir: 1 | -1, now: number): void {
+  const { cols } = game.level;
+  const y = boardY + row * cell;
+  ctx.fillStyle = 'rgba(191, 232, 255, 0.12)';
+  ctx.fillRect(boardX, y, cols * cell, cell);
+  ctx.strokeStyle = 'rgba(191, 232, 255, 0.8)';
+  ctx.lineWidth = Math.max(2, cell * 0.08);
+  const phase = ((now / 400) % 1) * cell;
+  for (let i = -1; i < cols; i++) {
+    const cx = boardX + i * cell + (dir === 1 ? phase : cell - phase) + cell / 2;
+    if (cx < boardX + 4 || cx > boardX + cols * cell - 4) continue;
+    ctx.beginPath();
+    ctx.moveTo(cx - dir * cell * 0.12, y + cell * 0.3);
+    ctx.lineTo(cx + dir * cell * 0.12, y + cell * 0.5);
+    ctx.lineTo(cx - dir * cell * 0.12, y + cell * 0.7);
+    ctx.stroke();
   }
 }
 
@@ -262,14 +344,26 @@ function draw(now: number): void {
   const fx = fxQueue[0];
   if (fx) {
     const t = (now - fxStart) / fxDuration(fx);
-    drawGrid(fx.before, {
-      cells: new Set(fx.cells.map(([r, c]) => `${r},${c}`)),
-      color: FLASH[fx.kind],
-      t,
-    });
+    const motion: Motion =
+      fx.kind === 'rising'
+        ? { dy: -t * cell }
+        : fx.kind === 'wind'
+          ? { row: fx.row, rowDx: (fx.dir ?? 1) * t * cell }
+          : fx.kind === 'quake'
+            ? { dx: Math.sin(t * 55) * cell * 0.2 * (1 - t), dy: Math.cos(t * 43) * cell * 0.08 * (1 - t) }
+            : {};
+    drawGrid(
+      fx.before,
+      { cells: new Set(fx.cells.map(([r, c]) => `${r},${c}`)), color: FLASH[fx.kind], t },
+      motion,
+    );
     if (fx.origin && fx.kind !== 'rows') drawShockwave(fx, t);
   } else {
     drawGrid(game.grid);
+    const windIn = game.countdown.wind;
+    if (game.windPlan && windIn !== undefined && windIn <= 2) {
+      drawWindWarning(game.windPlan.row, game.windPlan.dir, now);
+    }
   }
 
   // ghost preview where the piece would land
@@ -372,7 +466,14 @@ function buzz(ms: number | number[]): void {
 }
 
 // ---------- HUD & overlays ----------
+const EVENT_ICON: Record<EventKind, string> = { rising: '⬆️ Rise', wind: '🌬️ Wind', quake: '🌋 Quake' };
+
 function updateHud(): void {
+  const bar = $('events');
+  const next = game.upcoming();
+  bar.textContent = next.map((e) => `${EVENT_ICON[e.kind]} in ${e.in}`).join('   ·   ');
+  bar.classList.toggle('hidden', next.length === 0);
+  bar.classList.toggle('soon', next.some((e) => e.in <= 1));
   $('level-num').textContent = String(game.level.id);
   $('score-num').textContent = String(game.score);
   const goal = game.level.goal;
@@ -427,7 +528,13 @@ function startLevel(index: number): void {
 }
 
 function showIntro(): void {
-  showOverlay(`Level ${game.level.id}: ${game.level.name}`, goalText(game.level.goal), [{ label: 'Play', onClick: () => {} }]);
+  const extras = [
+    ...game.mods.events.map((e) => EVENT_LABEL[e]),
+    ...(game.mods.ice ? ['🧊 Ice blocks (need 2 clears)'] : []),
+    ...(game.mods.gold ? ['⭐ Gold blocks (free rocket)'] : []),
+  ];
+  const text = goalText(game.level.goal) + (extras.length ? `\n\nThis round: ${extras.join(' · ')}` : '');
+  showOverlay(`Level ${game.level.id}: ${game.level.name}`, text, [{ label: 'Play', onClick: () => {} }]);
 }
 
 function showEndOverlay(): void {
@@ -444,7 +551,8 @@ function showEndOverlay(): void {
     const text = next < LEVELS.length ? `Score ${game.score}` : `Score ${game.score}. That's every level for now!`;
     showOverlay('Level complete!', text, buttons);
   } else {
-    showOverlay('No moves left', `None of your pieces fit. Score ${game.score}`, [
+    const overflow = game.lostReason === 'overflow';
+    showOverlay(overflow ? 'Stack hit the top!' : 'No moves left', `${overflow ? 'The rising floor pushed the stack off the board.' : 'None of your pieces fit.'} Score ${game.score}`, [
       { label: 'Levels', secondary: true, onClick: showLevelSelect },
       { label: 'Try again', onClick: () => startLevel(levelIndex) },
     ]);

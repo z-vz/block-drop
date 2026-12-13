@@ -4,8 +4,10 @@ import { Game } from './game';
 import { LEVELS, buildStartGrid } from './levels';
 import { PIECES, pickDef } from './pieces';
 import { createRng } from './rng';
+import { quakeDrop, riseRow, windShift } from './events';
 
 const byId = (id: string) => PIECES.find((p) => p.id === id)!;
+const NOMODS = { events: [], ice: false, gold: false };
 
 describe('board', () => {
   it('rejects placements off the board or on blocks', () => {
@@ -75,7 +77,7 @@ describe('levels', () => {
 
 describe('game', () => {
   it('deals three pieces and refills once all are used', () => {
-    const game = new Game(LEVELS[0], 42);
+    const game = new Game(LEVELS[0], 42, NOMODS);
     expect(game.tray.filter(Boolean)).toHaveLength(3);
     for (let i = 0; i < 3; i++) {
       const piece = game.tray[i]!;
@@ -100,7 +102,7 @@ describe('game', () => {
   });
 
   it('always deals at least one piece that fits, even on a crowded board', () => {
-    const game = new Game(LEVELS[3], 5);
+    const game = new Game(LEVELS[3], 5, NOMODS);
     // leave a single empty cell on the board
     for (let r = 0; r < game.level.rows; r++)
       for (let c = 0; c < game.level.cols; c++) game.grid[r][c] = { color: 0, prefilled: false };
@@ -115,6 +117,7 @@ describe('game', () => {
     const game = new Game(
       { ...LEVELS[0], prefillRows: 1, emptyShare: 0.1, holeOdds: [100, 0, 0, 0, 0], tinyHoles: 0, bombs: 0, rockets: 0 },
       1,
+      NOMODS,
     );
     const bottom = game.level.rows - 1;
     const gap = game.grid[bottom].findIndex((c) => c === null);
@@ -142,7 +145,7 @@ describe('bombs and rockets', () => {
   });
 
   it('a rocket in a cleared row wipes its column', () => {
-    const game = new Game(plain, 3);
+    const game = new Game(plain, 3, NOMODS);
     const { rows, cols } = game.level;
     for (let r = rows - 5; r < rows; r++) game.grid[r][4] = { color: 0, prefilled: true };
     for (let c = 0; c < cols; c++) if (c !== 0) game.grid[rows - 1][c] = { color: 0, prefilled: true };
@@ -155,7 +158,7 @@ describe('bombs and rockets', () => {
 
   it('clearing 2, 3 and 4 rows at once sets off a rocket, bomb and ultra bomb', () => {
     for (const [n, kind] of [[2, 'rocket'], [3, 'bomb'], [4, 'ultra']] as const) {
-      const game = new Game(plain, 9);
+      const game = new Game(plain, 9, NOMODS);
       const { rows, cols } = game.level;
       // a few blocks for the reward to hit
       game.grid[2][2] = { color: 0, prefilled: true };
@@ -175,5 +178,76 @@ describe('bombs and rockets', () => {
       expect(flat.filter((c) => c?.power === 'bomb')).toHaveLength(lvl.bombs);
       expect(flat.filter((c) => c?.power === 'rocket')).toHaveLength(lvl.rockets);
     }
+  });
+});
+
+describe('board events', () => {
+  const plain = { ...LEVELS[0], prefillRows: 0, emptyShare: 0, tinyHoles: 0, bombs: 0, rockets: 0 };
+
+  it('rising floor pushes a junk row up and loses if the stack hits the top', () => {
+    const g = emptyGrid(3, 4);
+    g[2][0] = { color: 0, prefilled: false };
+    expect(riseRow(g, createRng(1), 1)).toBe(true);
+    expect(g[1][0]).not.toBeNull(); // old block moved up
+    expect(g[2].filter(Boolean)).toHaveLength(3); // new junk row with 1 gap
+    expect(g[2].every((c) => !c || c.prefilled)).toBe(true);
+    g[0][1] = { color: 0, prefilled: true };
+    expect(riseRow(g, createRng(2), 1)).toBe(false);
+  });
+
+  it('wind slides a row and wraps it round the edge', () => {
+    const g = emptyGrid(1, 4);
+    g[0][3] = { color: 5, prefilled: false };
+    windShift(g, 0, 1);
+    expect(g[0][0]?.color).toBe(5);
+    windShift(g, 0, -1);
+    expect(g[0][3]?.color).toBe(5);
+  });
+
+  it('earthquake drops placed blocks but not the starting stack', () => {
+    const g = emptyGrid(4, 1);
+    g[0][0] = { color: 1, prefilled: false };
+    g[1][0] = { color: 2, prefilled: true }; // floating stack block stays
+    quakeDrop(g);
+    expect(g[0][0]?.color).toBe(1); // sitting on the stack block, can't fall
+    expect(g[1][0]?.color).toBe(2);
+    const h = emptyGrid(4, 1);
+    h[0][0] = { color: 1, prefilled: false };
+    quakeDrop(h);
+    expect(h[3][0]?.color).toBe(1);
+  });
+
+  it('ice needs two clears', () => {
+    const game = new Game(plain, 4, NOMODS);
+    const { rows, cols } = game.level;
+    for (let c = 1; c < cols; c++) game.grid[rows - 1][c] = { color: 0, prefilled: true };
+    game.grid[rows - 1][5] = { color: 0, prefilled: true, ice: true };
+    game.tray[0] = { def: byId('dot'), color: 0, uid: 1 };
+    game.place(0, rows - 1, 0);
+    // row stays, only the cracked ice block is left
+    expect(game.grid[rows - 1].filter(Boolean)).toHaveLength(1);
+    expect(game.grid[rows - 1][5]?.ice).toBeFalsy();
+  });
+
+  it('gold fires a free rocket when cleared', () => {
+    const game = new Game(plain, 4, NOMODS);
+    const { rows, cols } = game.level;
+    game.grid[3][3] = { color: 0, prefilled: true }; // something for the rocket to hit
+    for (let c = 1; c < cols; c++) game.grid[rows - 1][c] = { color: 0, prefilled: true };
+    game.grid[rows - 1][2] = { color: 0, prefilled: true, gold: true };
+    game.tray[0] = { def: byId('dot'), color: 0, uid: 1 };
+    const res = game.place(0, rows - 1, 0);
+    expect(res.effects.map((e) => e.kind)).toContain('rocket');
+  });
+
+  it('events count down and fire on schedule', () => {
+    const lvl = { ...plain, events: { min: 0, max: 0, every: { rising: 2, wind: 9, quake: 9 } } };
+    const game = new Game(lvl, 4, { events: ['rising'], ice: false, gold: false });
+    game.grid[15][5] = { color: 0, prefilled: true }; // so the level isn't instantly won
+    game.prefilledLeft = 1;
+    game.tray = [0, 1, 2].map((i) => ({ def: byId('dot'), color: 0, uid: i }));
+    expect(game.place(0, 0, 0).effects.map((e) => e.kind)).not.toContain('rising');
+    expect(game.place(1, 0, 2).effects.map((e) => e.kind)).toContain('rising');
+    expect(game.countdown.rising).toBe(2);
   });
 });

@@ -8,6 +8,10 @@ export interface BoardCell {
   prefilled: boolean;
   /** A bomb or rocket hidden in this block; it goes off when the block is cleared. */
   power?: Power;
+  /** Ice needs two clears: the first just cracks it into a normal block. */
+  ice?: boolean;
+  /** Gold fires a free rocket when cleared. */
+  gold?: boolean;
 }
 
 export type Grid = (BoardCell | null)[][];
