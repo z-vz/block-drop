@@ -122,7 +122,7 @@ function drawBlock(
 
 function drawGrid(grid: Grid, fx?: { cells: Set<string>; color: string; t: number }): void {
   const { rows, cols } = game.level;
-  ctx.fillStyle = '#1b1829';
+  ctx.fillStyle = '#100e19';
   roundRect(boardX - 4, boardY - 4, cols * cell + 8, rows * cell + 8, 10);
   ctx.fill();
 
@@ -132,8 +132,11 @@ function drawGrid(grid: Grid, fx?: { cells: Set<string>; color: string; t: numbe
       const y = boardY + r * cell;
       const b = grid[r][c];
       if (!b) {
-        ctx.fillStyle = (r + c) % 2 ? '#231f35' : '#252138';
-        ctx.fillRect(x, y, cell, cell);
+        // each empty cell is a visible slot so gaps at the edges stand out
+        const inset = Math.max(1, cell * 0.06);
+        ctx.fillStyle = '#2b2742';
+        roundRect(x + inset, y + inset, cell - inset * 2, cell - inset * 2, cell * 0.18);
+        ctx.fill();
         continue;
       }
       if (fx?.cells.has(`${r},${c}`)) {
