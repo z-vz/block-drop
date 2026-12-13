@@ -7,8 +7,8 @@ import {
   stamp,
   type Grid,
 } from './board';
-import { buildStartGrid, type LevelDef, type TierOdds } from './levels';
-import { COLOR_COUNT, PIECES, type Piece, type PieceDef, type Tier } from './pieces';
+import { buildStartGrid, type LevelDef } from './levels';
+import { COLOR_COUNT, PIECES, pickDef, type Piece, type PieceDef } from './pieces';
 import { createRng, randInt, type Rng } from './rng';
 
 export type Status = 'playing' | 'won' | 'lost';
@@ -112,22 +112,4 @@ export class Game {
   private makePiece(def: PieceDef): Piece {
     return { def, color: randInt(this.rng, COLOR_COUNT), uid: this.nextUid++ };
   }
-}
-
-/** Picks a tier by the odds, then a random piece from that tier. */
-export function pickDef(rng: Rng, pool: PieceDef[], odds: TierOdds): PieceDef {
-  const tiers = ([1, 2, 3, 4, 5] as Tier[]).filter((t) => pool.some((p) => p.tier === t));
-  const weights = tiers.map((t) => odds[t - 1]);
-  const total = weights.reduce((a, b) => a + b, 0);
-  let tier: Tier;
-  if (total <= 0) {
-    tier = tiers[randInt(rng, tiers.length)];
-  } else {
-    let roll = rng() * total;
-    let i = 0;
-    while (i < tiers.length - 1 && roll >= weights[i]) roll -= weights[i++];
-    tier = tiers[i];
-  }
-  const inTier = pool.filter((p) => p.tier === tier);
-  return inTier[randInt(rng, inTier.length)];
 }

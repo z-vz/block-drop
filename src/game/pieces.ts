@@ -94,3 +94,24 @@ export function pieceBounds(def: PieceDef): { rows: number; cols: number } {
 }
 
 export const COLOR_COUNT = 6;
+
+/** Percent chance of each tier: [Tiny, Small, Medium, Awkward, Big]. */
+export type TierOdds = [number, number, number, number, number];
+
+/** Picks a tier by the odds, then a random piece from that tier. */
+export function pickDef(rng: () => number, pool: PieceDef[], odds: TierOdds): PieceDef {
+  const tiers = ([1, 2, 3, 4, 5] as Tier[]).filter((t) => pool.some((p) => p.tier === t));
+  const weights = tiers.map((t) => odds[t - 1]);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let tier: Tier;
+  if (total <= 0) {
+    tier = tiers[Math.floor(rng() * tiers.length)];
+  } else {
+    let roll = rng() * total;
+    let i = 0;
+    while (i < tiers.length - 1 && roll >= weights[i]) roll -= weights[i++];
+    tier = tiers[i];
+  }
+  const inTier = pool.filter((p) => p.tier === tier);
+  return inTier[Math.floor(rng() * inTier.length)];
+}

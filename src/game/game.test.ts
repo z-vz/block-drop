@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { canPlace, clearRows, countPrefilled, emptyGrid, fitsAnywhere, fullRows, stamp } from './board';
-import { Game, pickDef } from './game';
+import { Game } from './game';
 import { LEVELS, buildStartGrid } from './levels';
-import { PIECES } from './pieces';
+import { PIECES, pickDef } from './pieces';
 import { createRng } from './rng';
 
 const byId = (id: string) => PIECES.find((p) => p.id === id)!;
@@ -40,6 +40,35 @@ describe('levels', () => {
       expect(buildStartGrid(lvl)).toEqual(g);
       // stack never goes above half the board
       expect(lvl.prefillRows).toBeLessThanOrEqual(lvl.rows / 2);
+    }
+  });
+
+  it('cuts piece-shaped holes of 4+ blocks into the stack', () => {
+    for (const lvl of LEVELS) {
+      const g = buildStartGrid(lvl);
+      const top = lvl.rows - lvl.prefillRows;
+      const seen = new Set<string>();
+      const sizes: number[] = [];
+      for (let r = top; r < lvl.rows; r++)
+        for (let c = 0; c < lvl.cols; c++) {
+          if (g[r][c] || seen.has(`${r},${c}`)) continue;
+          let size = 0;
+          const stack = [[r, c]];
+          seen.add(`${r},${c}`);
+          while (stack.length) {
+            const [cr, cc] = stack.pop()!;
+            size++;
+            for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nr = cr + dr, nc = cc + dc, k = `${nr},${nc}`;
+              if (nr < top || nr >= lvl.rows || nc < 0 || nc >= lvl.cols) continue;
+              if (g[nr][nc] || seen.has(k)) continue;
+              seen.add(k);
+              stack.push([nr, nc]);
+            }
+          }
+          sizes.push(size);
+        }
+      expect(sizes.filter((s) => s >= 4).length).toBeGreaterThanOrEqual(3);
     }
   });
 });
@@ -83,7 +112,10 @@ describe('game', () => {
   });
 
   it('wins when all prefilled blocks are cleared', () => {
-    const game = new Game({ ...LEVELS[0], prefillRows: 1, gapsMin: 1, gapsMax: 1 }, 1);
+    const game = new Game(
+      { ...LEVELS[0], prefillRows: 1, emptyShare: 0.1, holeOdds: [100, 0, 0, 0, 0] },
+      1,
+    );
     const bottom = game.level.rows - 1;
     const gap = game.grid[bottom].findIndex((c) => c === null);
     game.tray[0] = { def: byId('dot'), color: 0, uid: 999 };
