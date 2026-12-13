@@ -1,9 +1,13 @@
 import type { PieceDef } from './pieces';
 
+export type Power = 'bomb' | 'rocket';
+
 export interface BoardCell {
   color: number;
   /** True for blocks that were part of the level's starting stack. */
   prefilled: boolean;
+  /** A bomb or rocket hidden in this block; it goes off when the block is cleared. */
+  power?: Power;
 }
 
 export type Grid = (BoardCell | null)[][];
@@ -72,6 +76,28 @@ export function clearRows(grid: Grid, rowsToClear: number[]): number {
   const next = [...fresh, ...kept];
   for (let r = 0; r < grid.length; r++) grid[r] = next[r];
   return prefilledRemoved;
+}
+
+/**
+ * Removes the given cells. In each column, everything above the removed cells
+ * drops down to fill the space (other holes in the column move down with it).
+ */
+export function blastCells(grid: Grid, cells: readonly (readonly [number, number])[]): void {
+  const byCol = new Map<number, Set<number>>();
+  for (const [r, c] of cells) {
+    if (!byCol.has(c)) byCol.set(c, new Set());
+    byCol.get(c)!.add(r);
+  }
+  for (const [c, rows] of byCol) {
+    const kept: (BoardCell | null)[] = [];
+    for (let r = 0; r < grid.length; r++) if (!rows.has(r)) kept.push(grid[r][c]);
+    const column = [...Array<BoardCell | null>(rows.size).fill(null), ...kept];
+    for (let r = 0; r < grid.length; r++) grid[r][c] = column[r];
+  }
+}
+
+export function cloneGrid(grid: Grid): Grid {
+  return grid.map((line) => line.slice());
 }
 
 export function countPrefilled(grid: Grid): number {

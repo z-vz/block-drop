@@ -18,6 +18,8 @@ export interface PieceDef {
   id: string;
   cells: readonly Cell[];
   tier: Tier;
+  /** How likely this shape is within its tier (1 = normal). */
+  weight: number;
 }
 
 export interface Piece {
@@ -27,14 +29,17 @@ export interface Piece {
   uid: number;
 }
 
-function shape(id: string, tier: Tier, rows: string[]): PieceDef {
+// T, U and plus shapes are much rarer than the traditional shapes.
+const RARE = 0.25;
+
+function shape(id: string, tier: Tier, rows: string[], weight = 1): PieceDef {
   const cells: Cell[] = [];
   rows.forEach((line, r) => {
     [...line].forEach((ch, c) => {
       if (ch === '#') cells.push([r, c]);
     });
   });
-  return { id, cells, tier };
+  return { id, cells, tier, weight };
 }
 
 export const PIECES: PieceDef[] = [
@@ -55,8 +60,8 @@ export const PIECES: PieceDef[] = [
   shape('i4-h', 3, ['####']),
   shape('i4-v', 3, ['#', '#', '#', '#']),
   shape('sq2', 3, ['##', '##']),
-  shape('t-down', 3, ['###', '.#.']),
-  shape('t-up', 3, ['.#.', '###']),
+  shape('t-down', 3, ['###', '.#.'], RARE),
+  shape('t-up', 3, ['.#.', '###'], RARE),
 
   // Tier 4 — Awkward
   shape('l-a', 4, ['#.', '#.', '##']),
@@ -65,11 +70,11 @@ export const PIECES: PieceDef[] = [
   shape('l-d', 4, ['###', '..#']),
   shape('s-h', 4, ['.##', '##.']),
   shape('z-h', 4, ['##.', '.##']),
-  shape('u-up', 4, ['#.#', '###']),
-  shape('u-down', 4, ['###', '#.#']),
-  shape('u-left', 4, ['##', '#.', '##']),
-  shape('u-right', 4, ['##', '.#', '##']),
-  shape('plus', 4, ['.#.', '###', '.#.']),
+  shape('u-up', 4, ['#.#', '###'], RARE),
+  shape('u-down', 4, ['###', '#.#'], RARE),
+  shape('u-left', 4, ['##', '#.', '##'], RARE),
+  shape('u-right', 4, ['##', '.#', '##'], RARE),
+  shape('plus', 4, ['.#.', '###', '.#.'], RARE),
 
   // Tier 5 — Big
   shape('i5-h', 5, ['#####']),
@@ -113,5 +118,9 @@ export function pickDef(rng: () => number, pool: PieceDef[], odds: TierOdds): Pi
     tier = tiers[i];
   }
   const inTier = pool.filter((p) => p.tier === tier);
-  return inTier[Math.floor(rng() * inTier.length)];
+  let pick = rng() * inTier.reduce((a, p) => a + p.weight, 0);
+  for (const p of inTier) {
+    if ((pick -= p.weight) < 0) return p;
+  }
+  return inTier[inTier.length - 1];
 }

@@ -1,6 +1,6 @@
-import { emptyGrid, type Grid } from './board';
+import { emptyGrid, type Grid, type Power } from './board';
 import { COLOR_COUNT, PIECES, pickDef, type TierOdds } from './pieces';
-import { createRng, randInt, type Rng } from './rng';
+import { createRng, randInt, shuffle, type Rng } from './rng';
 
 export type { TierOdds } from './pieces';
 
@@ -18,6 +18,11 @@ export interface LevelDef {
   prefillRows: number;
   /** Roughly what share of the stack starts empty (0.3 = 30%). */
   emptyShare: number;
+  /** Extra single-block holes scattered through the stack. */
+  tinyHoles: number;
+  /** Stack blocks carrying a bomb (clears 3x3) or rocket (clears its column). */
+  bombs: number;
+  rockets: number;
   /** Odds for the shapes of holes carved into the stack, by tier. */
   holeOdds: TierOdds;
   /** Odds for the pieces you're dealt, by tier. */
@@ -31,6 +36,7 @@ export interface LevelDef {
 //  Odds are % chance of [Tiny, Small, Medium, Awkward, Big].
 //  holeOdds  = shapes of the holes cut into the starting stack.
 //  tierOdds  = pieces you're dealt. Every set of 3 has at least one that fits.
+//  tinyHoles = single-block holes. bombs / rockets = hidden in the stack.
 // ======================================================================
 const ROWS = 16;
 const COLS = 10;
@@ -38,28 +44,28 @@ const COLS = 10;
 export const LEVELS: LevelDef[] = [
   {
     id: 1, name: 'Easy', rows: ROWS, cols: COLS,
-    prefillRows: 4, emptyShare: 0.35,
+    prefillRows: 4, emptyShare: 0.28, tinyHoles: 2, bombs: 1, rockets: 1,
     holeOdds: [0, 10, 50, 40, 0],
     tierOdds: [25, 35, 30, 10, 0],
     seed: 1001, goal: { type: 'clearPrefilled' },
   },
   {
     id: 2, name: 'Medium', rows: ROWS, cols: COLS,
-    prefillRows: 5, emptyShare: 0.32,
+    prefillRows: 5, emptyShare: 0.26, tinyHoles: 3, bombs: 1, rockets: 1,
     holeOdds: [0, 10, 45, 45, 0],
     tierOdds: [15, 35, 30, 15, 5],
     seed: 2002, goal: { type: 'clearPrefilled' },
   },
   {
     id: 3, name: 'Hard', rows: ROWS, cols: COLS,
-    prefillRows: 6, emptyShare: 0.3,
+    prefillRows: 6, emptyShare: 0.24, tinyHoles: 4, bombs: 1, rockets: 2,
     holeOdds: [0, 5, 40, 45, 10],
     tierOdds: [5, 35, 35, 15, 10],
     seed: 3003, goal: { type: 'clearPrefilled' },
   },
   {
     id: 4, name: 'Extreme', rows: ROWS, cols: COLS,
-    prefillRows: 8, emptyShare: 0.28,
+    prefillRows: 8, emptyShare: 0.22, tinyHoles: 5, bombs: 2, rockets: 2,
     holeOdds: [0, 5, 35, 45, 15],
     tierOdds: [0, 25, 25, 25, 25],
     seed: 4004, goal: { type: 'clearPrefilled' },
@@ -100,10 +106,25 @@ export function buildStartGrid(def: LevelDef): Grid {
     }
   }
 
-  // No row may start full — give any full row a single gap.
+  // A few single-block holes, then make sure no row starts full.
+  for (let i = 0; i < def.tinyHoles; i++) punchGap(grid, top + randInt(rng, def.prefillRows), top, rng);
   for (let r = top; r < def.rows; r++) {
     if (grid[r].every((cell) => cell !== null)) punchGap(grid, r, top, rng);
   }
+
+  // Hide bombs and rockets in random stack blocks.
+  const blocks: [number, number][] = [];
+  for (let r = top; r < def.rows; r++)
+    for (let c = 0; c < def.cols; c++) if (grid[r][c]) blocks.push([r, c]);
+  shuffle(rng, blocks);
+  const powers: Power[] = [
+    ...Array<Power>(def.bombs).fill('bomb'),
+    ...Array<Power>(def.rockets).fill('rocket'),
+  ];
+  powers.forEach((power, i) => {
+    const spot = blocks[i];
+    if (spot) grid[spot[0]][spot[1]]!.power = power;
+  });
   return grid;
 }
 
