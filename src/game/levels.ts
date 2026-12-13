@@ -7,8 +7,12 @@ export type Goal =
   | { type: 'score'; target: number }
   | { type: 'lines'; target: number };
 
+/** Percent chance of each tier: [Tiny, Small, Medium, Awkward, Big]. */
+export type TierOdds = [number, number, number, number, number];
+
 export interface LevelDef {
   id: number;
+  name: string;
   rows: number;
   cols: number;
   /** How many rows of the starting stack are filled in from the bottom. */
@@ -18,46 +22,42 @@ export interface LevelDef {
   gapsMax: number;
   seed: number;
   goal: Goal;
-  /** Relative chance of dealing small / medium / large pieces. */
-  pieceMix: { small: number; medium: number; large: number };
-  /** If true, each new set of 3 always contains at least one piece that fits. */
-  friendlyDeals: boolean;
+  tierOdds: TierOdds;
 }
 
+// ======================================================================
+//  TUNING — tweak these numbers while testing.
+//  tierOdds = % chance of [Tiny, Small, Medium, Awkward, Big] per piece.
+//  Every set of 3 always includes at least one piece that fits.
+// ======================================================================
 const ROWS = 16;
 const COLS = 10;
 
-function level(id: number, overrides: Partial<LevelDef>): LevelDef {
-  return {
-    id,
-    rows: ROWS,
-    cols: COLS,
-    prefillRows: 4,
-    gapsMin: 3,
-    gapsMax: 4,
-    seed: 1000 + id * 7919,
-    goal: { type: 'clearPrefilled' },
-    pieceMix: { small: 3, medium: 4, large: 1 },
-    friendlyDeals: true,
-    ...overrides,
-  };
-}
-
-/**
- * Difficulty climbs slowly: the stack gets taller (up to about half the board),
- * rows get fewer gaps, and bigger pieces show up more often.
- */
 export const LEVELS: LevelDef[] = [
-  level(1, { prefillRows: 3, gapsMin: 3, gapsMax: 4, pieceMix: { small: 4, medium: 4, large: 0 } }),
-  level(2, { prefillRows: 4, gapsMin: 3, gapsMax: 4, pieceMix: { small: 4, medium: 4, large: 0 } }),
-  level(3, { prefillRows: 5, gapsMin: 3, gapsMax: 4 }),
-  level(4, { prefillRows: 5, gapsMin: 2, gapsMax: 4 }),
-  level(5, { prefillRows: 6, gapsMin: 2, gapsMax: 4 }),
-  level(6, { prefillRows: 6, gapsMin: 2, gapsMax: 3, pieceMix: { small: 3, medium: 4, large: 2 } }),
-  level(7, { prefillRows: 7, gapsMin: 2, gapsMax: 3, pieceMix: { small: 3, medium: 4, large: 2 } }),
-  level(8, { prefillRows: 7, gapsMin: 2, gapsMax: 3, pieceMix: { small: 2, medium: 4, large: 2 } }),
-  level(9, { prefillRows: 8, gapsMin: 2, gapsMax: 3, pieceMix: { small: 2, medium: 4, large: 2 } }),
-  level(10, { prefillRows: 8, gapsMin: 1, gapsMax: 3, pieceMix: { small: 2, medium: 4, large: 3 } }),
+  {
+    id: 1, name: 'Easy', rows: ROWS, cols: COLS,
+    prefillRows: 3, gapsMin: 3, gapsMax: 4,
+    tierOdds: [25, 35, 30, 10, 0],
+    seed: 1001, goal: { type: 'clearPrefilled' },
+  },
+  {
+    id: 2, name: 'Medium', rows: ROWS, cols: COLS,
+    prefillRows: 5, gapsMin: 2, gapsMax: 4,
+    tierOdds: [15, 35, 30, 15, 5],
+    seed: 2002, goal: { type: 'clearPrefilled' },
+  },
+  {
+    id: 3, name: 'Hard', rows: ROWS, cols: COLS,
+    prefillRows: 7, gapsMin: 2, gapsMax: 3,
+    tierOdds: [5, 30, 30, 20, 15],
+    seed: 3003, goal: { type: 'clearPrefilled' },
+  },
+  {
+    id: 4, name: 'Extreme', rows: ROWS, cols: COLS,
+    prefillRows: 8, gapsMin: 1, gapsMax: 3,
+    tierOdds: [0, 25, 25, 25, 25],
+    seed: 4004, goal: { type: 'clearPrefilled' },
+  },
 ];
 
 /** Builds the starting board: bottom rows filled with random gaps in each. */

@@ -7,8 +7,8 @@ import {
   stamp,
   type Grid,
 } from './board';
-import { buildStartGrid, type LevelDef } from './levels';
-import { COLOR_COUNT, PIECES, type Piece, type PieceDef } from './pieces';
+import { buildStartGrid, type LevelDef, type TierOdds } from './levels';
+import { COLOR_COUNT, PIECES, type Piece, type PieceDef, type Tier } from './pieces';
 import { createRng, randInt, type Rng } from './rng';
 
 export type Status = 'playing' | 'won' | 'lost';
@@ -87,26 +87,47 @@ export class Game {
     if (!anyFits) this.status = 'lost';
   }
 
+  /**
+   * Three independent random picks using the level's tier odds. If none of
+   * them fits, one is swapped for a random piece that does fit, so the player
+   * always has at least one move.
+   */
   private dealTray(): void {
-    const attempts = this.level.friendlyDeals ? 40 : 1;
-    let tray: Piece[] = [];
-    for (let i = 0; i < attempts; i++) {
-      tray = Array.from({ length: TRAY_SIZE }, () => this.randomPiece());
-      if (tray.some((p) => fitsAnywhere(this.grid, p.def))) break;
+    const tray = Array.from({ length: TRAY_SIZE }, () => this.randomPiece());
+    if (!tray.some((p) => fitsAnywhere(this.grid, p.def))) {
+      const fitting = PIECES.filter((d) => fitsAnywhere(this.grid, d));
+      if (fitting.length) {
+        const slot = randInt(this.rng, TRAY_SIZE);
+        // same tier odds, but only among pieces that fit
+        tray[slot] = this.makePiece(pickDef(this.rng, fitting, this.level.tierOdds));
+      }
     }
     this.tray = tray;
   }
 
   private randomPiece(): Piece {
-    const def = pickDef(this.rng, this.level.pieceMix);
+    return this.makePiece(pickDef(this.rng, PIECES, this.level.tierOdds));
+  }
+
+  private makePiece(def: PieceDef): Piece {
     return { def, color: randInt(this.rng, COLOR_COUNT), uid: this.nextUid++ };
   }
 }
 
-function pickDef(rng: Rng, mix: LevelDef['pieceMix']): PieceDef {
-  const total = mix.small + mix.medium + mix.large;
-  let roll = rng() * total;
-  const size = roll < mix.small ? 'small' : (roll -= mix.small) < mix.medium ? 'medium' : 'large';
-  const pool = PIECES.filter((p) => p.size === size);
-  return pool[randInt(rng, pool.length)];
+/** Picks a tier by the odds, then a random piece from that tier. */
+export function pickDef(rng: Rng, pool: PieceDef[], odds: TierOdds): PieceDef {
+  const tiers = ([1, 2, 3, 4, 5] as Tier[]).filter((t) => pool.some((p) => p.tier === t));
+  const weights = tiers.map((t) => odds[t - 1]);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let tier: Tier;
+  if (total <= 0) {
+    tier = tiers[randInt(rng, tiers.length)];
+  } else {
+    let roll = rng() * total;
+    let i = 0;
+    while (i < tiers.length - 1 && roll >= weights[i]) roll -= weights[i++];
+    tier = tiers[i];
+  }
+  const inTier = pool.filter((p) => p.tier === tier);
+  return inTier[randInt(rng, inTier.length)];
 }

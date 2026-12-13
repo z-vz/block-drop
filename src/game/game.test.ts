@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { canPlace, clearRows, countPrefilled, emptyGrid, fullRows, stamp } from './board';
-import { Game } from './game';
+import { canPlace, clearRows, countPrefilled, emptyGrid, fitsAnywhere, fullRows, stamp } from './board';
+import { Game, pickDef } from './game';
 import { LEVELS, buildStartGrid } from './levels';
 import { PIECES } from './pieces';
+import { createRng } from './rng';
 
 const byId = (id: string) => PIECES.find((p) => p.id === id)!;
 
@@ -57,6 +58,28 @@ describe('game', () => {
       expect(piece).toBeTruthy();
     }
     expect(game.tray.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('tier odds match the level settings', () => {
+    const rng = createRng(7);
+    const counts = [0, 0, 0, 0, 0];
+    const N = 20000;
+    for (let i = 0; i < N; i++) counts[pickDef(rng, PIECES, LEVELS[0].tierOdds).tier - 1]++;
+    LEVELS[0].tierOdds.forEach((pct, i) => {
+      expect(Math.abs((counts[i] / N) * 100 - pct)).toBeLessThan(1.5);
+    });
+  });
+
+  it('always deals at least one piece that fits, even on a crowded board', () => {
+    const game = new Game(LEVELS[3], 5);
+    // leave a single empty cell on the board
+    for (let r = 0; r < game.level.rows; r++)
+      for (let c = 0; c < game.level.cols; c++) game.grid[r][c] = { color: 0, prefilled: false };
+    game.grid[0][0] = null;
+    for (let i = 0; i < 50; i++) {
+      (game as unknown as { dealTray(): void }).dealTray();
+      expect(game.tray.some((p) => p && fitsAnywhere(game.grid, p.def))).toBe(true);
+    }
   });
 
   it('wins when all prefilled blocks are cleared', () => {

@@ -311,7 +311,7 @@ function startLevel(index: number): void {
 }
 
 function showIntro(): void {
-  showOverlay(`Level ${game.level.id}`, goalText(game.level.goal), [{ label: 'Play', onClick: () => {} }]);
+  showOverlay(`Level ${game.level.id}: ${game.level.name}`, goalText(game.level.goal), [{ label: 'Play', onClick: () => {} }]);
 }
 
 function showEndOverlay(): void {

@@ -4,11 +4,20 @@
  */
 export type Cell = readonly [number, number];
 
+/** 1 Tiny, 2 Small, 3 Medium, 4 Awkward, 5 Big. */
+export type Tier = 1 | 2 | 3 | 4 | 5;
+export const TIER_NAMES: Record<Tier, string> = {
+  1: 'Tiny',
+  2: 'Small',
+  3: 'Medium',
+  4: 'Awkward',
+  5: 'Big',
+};
+
 export interface PieceDef {
   id: string;
   cells: readonly Cell[];
-  /** Rough size class, used to make early levels hand out smaller pieces. */
-  size: 'small' | 'medium' | 'large';
+  tier: Tier;
 }
 
 export interface Piece {
@@ -18,40 +27,60 @@ export interface Piece {
   uid: number;
 }
 
-function shape(id: string, rows: string[]): PieceDef {
+function shape(id: string, tier: Tier, rows: string[]): PieceDef {
   const cells: Cell[] = [];
   rows.forEach((line, r) => {
     [...line].forEach((ch, c) => {
       if (ch === '#') cells.push([r, c]);
     });
   });
-  const size = cells.length <= 2 ? 'small' : cells.length <= 4 ? 'medium' : 'large';
-  return { id, cells, size };
+  return { id, cells, tier };
 }
 
 export const PIECES: PieceDef[] = [
-  shape('dot', ['#']),
-  shape('dom-h', ['##']),
-  shape('dom-v', ['#', '#']),
-  shape('i3-h', ['###']),
-  shape('i3-v', ['#', '#', '#']),
-  shape('i4-h', ['####']),
-  shape('i4-v', ['#', '#', '#', '#']),
-  shape('i5-h', ['#####']),
-  shape('sq2', ['##', '##']),
-  shape('corner-a', ['##', '#.']),
-  shape('corner-b', ['##', '.#']),
-  shape('corner-c', ['#.', '##']),
-  shape('corner-d', ['.#', '##']),
-  shape('l-a', ['#.', '#.', '##']),
-  shape('l-b', ['.#', '.#', '##']),
-  shape('l-c', ['###', '#..']),
-  shape('l-d', ['###', '..#']),
-  shape('t-down', ['###', '.#.']),
-  shape('t-up', ['.#.', '###']),
-  shape('s-h', ['.##', '##.']),
-  shape('z-h', ['##.', '.##']),
-  shape('sq3', ['###', '###', '###']),
+  // Tier 1 — Tiny
+  shape('dot', 1, ['#']),
+  shape('dom-h', 1, ['##']),
+  shape('dom-v', 1, ['#', '#']),
+
+  // Tier 2 — Small
+  shape('i3-h', 2, ['###']),
+  shape('i3-v', 2, ['#', '#', '#']),
+  shape('corner-a', 2, ['##', '#.']),
+  shape('corner-b', 2, ['##', '.#']),
+  shape('corner-c', 2, ['#.', '##']),
+  shape('corner-d', 2, ['.#', '##']),
+
+  // Tier 3 — Medium
+  shape('i4-h', 3, ['####']),
+  shape('i4-v', 3, ['#', '#', '#', '#']),
+  shape('sq2', 3, ['##', '##']),
+  shape('t-down', 3, ['###', '.#.']),
+  shape('t-up', 3, ['.#.', '###']),
+
+  // Tier 4 — Awkward
+  shape('l-a', 4, ['#.', '#.', '##']),
+  shape('l-b', 4, ['.#', '.#', '##']),
+  shape('l-c', 4, ['###', '#..']),
+  shape('l-d', 4, ['###', '..#']),
+  shape('s-h', 4, ['.##', '##.']),
+  shape('z-h', 4, ['##.', '.##']),
+  shape('u-up', 4, ['#.#', '###']),
+  shape('u-down', 4, ['###', '#.#']),
+  shape('u-left', 4, ['##', '#.', '##']),
+  shape('u-right', 4, ['##', '.#', '##']),
+  shape('plus', 4, ['.#.', '###', '.#.']),
+
+  // Tier 5 — Big
+  shape('i5-h', 5, ['#####']),
+  shape('i5-v', 5, ['#', '#', '#', '#', '#']),
+  shape('sq3', 5, ['###', '###', '###']),
+  shape('rect-h', 5, ['###', '###']),
+  shape('rect-v', 5, ['##', '##', '##']),
+  shape('bigcorner-a', 5, ['###', '#..', '#..']),
+  shape('bigcorner-b', 5, ['###', '..#', '..#']),
+  shape('bigcorner-c', 5, ['#..', '#..', '###']),
+  shape('bigcorner-d', 5, ['..#', '..#', '###']),
 ];
 
 export function pieceBounds(def: PieceDef): { rows: number; cols: number } {
