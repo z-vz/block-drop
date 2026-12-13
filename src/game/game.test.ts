@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { canPlace, clearRows, countPrefilled, emptyGrid, fullRows, stamp } from './board';
+import { Game } from './game';
+import { LEVELS, buildStartGrid } from './levels';
+import { PIECES } from './pieces';
+
+const byId = (id: string) => PIECES.find((p) => p.id === id)!;
+
+describe('board', () => {
+  it('rejects placements off the board or on blocks', () => {
+    const g = emptyGrid(4, 4);
+    expect(canPlace(g, byId('i4-h'), 0, 0)).toBe(true);
+    expect(canPlace(g, byId('i4-h'), 0, 1)).toBe(false);
+    stamp(g, byId('dot'), 2, 2, 0);
+    expect(canPlace(g, byId('sq2'), 1, 1)).toBe(false);
+  });
+
+  it('clears full rows and drops everything above as whole rows', () => {
+    const g = emptyGrid(4, 3);
+    // row 1 has a floating block over a hole; row 3 is full
+    g[1][0] = { color: 1, prefilled: false };
+    g[3] = [0, 1, 2].map(() => ({ color: 0, prefilled: true }));
+    const rows = fullRows(g);
+    expect(rows).toEqual([3]);
+    expect(clearRows(g, rows)).toBe(3);
+    // the block moved down exactly one row, not to the floor
+    expect(g[2][0]).not.toBeNull();
+    expect(g[3][0]).toBeNull();
+    expect(g[0].every((c) => c === null)).toBe(true);
+  });
+});
+
+describe('levels', () => {
+  it('every prefilled row has at least one gap and boards are repeatable', () => {
+    for (const lvl of LEVELS) {
+      const g = buildStartGrid(lvl);
+      expect(fullRows(g)).toEqual([]);
+      expect(countPrefilled(g)).toBeGreaterThan(0);
+      expect(buildStartGrid(lvl)).toEqual(g);
+      // stack never goes above half the board
+      expect(lvl.prefillRows).toBeLessThanOrEqual(lvl.rows / 2);
+    }
+  });
+});
+
+describe('game', () => {
+  it('deals three pieces and refills once all are used', () => {
+    const game = new Game(LEVELS[0], 42);
+    expect(game.tray.filter(Boolean)).toHaveLength(3);
+    for (let i = 0; i < 3; i++) {
+      const piece = game.tray[i]!;
+      let placed = false;
+      for (let r = 0; r < 8 && !placed; r++)
+        for (let c = 0; c < game.level.cols && !placed; c++)
+          if (game.canPlaceAt(i, r, c)) placed = game.place(i, r, c).ok;
+      expect(placed).toBe(true);
+      expect(piece).toBeTruthy();
+    }
+    expect(game.tray.filter(Boolean)).toHaveLength(3);
+  });
+
+  it('wins when all prefilled blocks are cleared', () => {
+    const game = new Game({ ...LEVELS[0], prefillRows: 1, gapsMin: 1, gapsMax: 1 }, 1);
+    const bottom = game.level.rows - 1;
+    const gap = game.grid[bottom].findIndex((c) => c === null);
+    game.tray[0] = { def: byId('dot'), color: 0, uid: 999 };
+    const res = game.place(0, bottom, gap);
+    expect(res.clearedRows).toEqual([bottom]);
+    expect(game.prefilledLeft).toBe(0);
+    expect(game.status).toBe('won');
+  });
+});
